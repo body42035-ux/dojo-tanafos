@@ -1868,7 +1868,15 @@
                 list.sort((a, b) => b.points - a.points);
                 return list;
             } else {
-                // قائمة المتصدرين الفردية
+                // قائمة المتصدرين الفردية من السيرفر (كل التلاميذ اللي دخلوا)
+                if (serverRankingRows && serverRankingLesson === state.currentLessonId) {
+                    return serverRankingRows.map(p => ({
+                        name: p.name, points: p.points, rank: p.rank,
+                        avatar: p.name === state.studentName ? "⭐" : "👤",
+                        isCurrent: p.name === state.studentName
+                    }));
+                }
+                // قائمة المتصدرين الفردية (احتياطي محلي)
                 const list = [
                     ...state.competitorsIndividuals.map(p => ({ ...p, isCurrent: false })),
                     { name: state.studentName || "أنت", points: currentPts, avatar: "⭐", isCurrent: true }
@@ -1876,6 +1884,25 @@
                 list.sort((a, b) => b.points - a.points);
                 return list;
             }
+        }
+
+        let serverRankingRows = null;
+        let serverRankingLesson = null;
+
+        // يجيب كل التلاميذ اللي دخلوا من شيت السجل مرتبين بالمركز
+        function loadServerRanking() {
+            if (!WEBHOOK_URL || !state.currentLessonId) return;
+            const lid = state.currentLessonId;
+            fetch(WEBHOOK_URL + '?action=rankings&lesson=' + encodeURIComponent(lid))
+                .then(r => r.json())
+                .then(data => {
+                    if (data && Array.isArray(data.ranking)) {
+                        serverRankingRows = data.ranking;
+                        serverRankingLesson = lid;
+                        renderTabContent();
+                    }
+                })
+                .catch(() => {});
         }
 
         function updateHeaderStats() {
@@ -2835,7 +2862,7 @@
     // كلمة سر المعلمة (تغييرها: عدّلي القيمة هنا فقط)
     const TEACHER_PASSWORD = 'emy';
     // رابط حفظ نتائج التلاميذ في Google Sheets (ثابت لكل الأجهزة)
-    const WEBHOOK_URL = 'https://script.google.com/macros/s/AKfycbxkI7jgaNeUfeu7hGpm1ZslM3vmknhghlLj7C9-5TKQAogvfNrPxCO_rtg0GIzeT4-M/exec';
+    const WEBHOOK_URL = 'https://script.google.com/macros/s/AKfycbw2LS5Lz-pGcuD8RI5-uxy9gX_mHVJtXlEy1Xx62tBhU6bKFJG8ZQQuECxa3UMaU-Oc/exec';
     let pendingTeacherAction = null;
 
     function requireTeacher(fnName) {
@@ -2918,6 +2945,7 @@
 
     function recordStudentSnapshot(eventReason) {
         if (!state.studentName || !WEBHOOK_URL) return;
+            setTimeout(loadServerRanking, 2000);
         try {
             fetch(WEBHOOK_URL, {
                 method: 'POST',
